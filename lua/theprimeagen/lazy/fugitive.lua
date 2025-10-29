@@ -30,6 +30,8 @@ return {
 				vim.keymap.set("n", "<leader>t", ":Git push -u origin ", opts)
 
 				vim.keymap.set("n", "<leader>gpr", ":!gh pr create --web<CR>", opts)
+
+				-- vim.keymap.set("n", "<leader>cc", ":Git commit --no-verify<CR>", opts)
 			end,
 		})
 

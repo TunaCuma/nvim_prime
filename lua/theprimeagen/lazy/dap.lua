@@ -152,6 +152,7 @@ return {
             require("mason-nvim-dap").setup({
                 ensure_installed = {
                     "delve",
+                    "debugpy",  -- Python debugger
                 },
                 automatic_installation = true,
                 handlers = {
@@ -175,6 +176,33 @@ return {
                             program = "${file}",
                             outputMode = "remote",
                         })
+                        require("mason-nvim-dap").default_setup(config)
+                    end,
+                    debugpy = function(config)
+                        config.configurations = {
+                            {
+                                type = "python",
+                                request = "launch",
+                                name = "Launch file",
+                                program = "${file}",
+                                pythonPath = function()
+                                    return "/usr/bin/python3"  -- Adjust if needed
+                                end,
+                            },
+                            {
+                                type = "python",
+                                request = "launch",
+                                name = "Launch file with args",
+                                program = "${file}",
+                                args = function()
+                                    local args_str = vim.fn.input("args> ")
+                                    return vim.split(args_str, " ")
+                                end,
+                                pythonPath = function()
+                                    return "/usr/bin/python3"
+                                end,
+                            },
+                        }
                         require("mason-nvim-dap").default_setup(config)
                     end,
                 },
