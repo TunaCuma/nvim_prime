@@ -26,8 +26,6 @@ vim.keymap.set({ "n", "v" }, "<leader>d", '"_d')
 -- This is going to get me cancelled
 vim.keymap.set("i", "<C-c>", "<Esc>")
 
-vim.env.TS_SESSION_COMMANDS = "lazygit"
-
 vim.keymap.set("n", "Q", "<nop>")
 vim.keymap.set("n", "<C-f>", "<cmd>silent !tmux neww tmux-sessionizer<CR>")
 vim.keymap.set("n", "ğ", "<cmd>silent !tmux-sessionizer -s 0 --vsplit<CR>")

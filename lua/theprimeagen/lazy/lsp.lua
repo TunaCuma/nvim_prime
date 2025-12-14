@@ -190,14 +190,15 @@ return {
 					})
 				end,
 
-				["ruff"] = function()
-					local lspconfig = require("lspconfig")
-					lspconfig.ruff.setup({
-						capabilities = capabilities,
-					})
-				end,
-			},
-		})
+			["ruff"] = function()
+				local lspconfig = require("lspconfig")
+				lspconfig.ruff.setup({
+					capabilities = capabilities,
+				})
+			end,
+
+		},
+	})
 
 		local cmp_select = { behavior = cmp.SelectBehavior.Select }
 

@@ -3,6 +3,7 @@ return {
 	version = "*",
 	lazy = true,
 	ft = "markdown",
+	cmd = { "ObsidianNewFromTemplate" },
 	dependencies = {
 		"nvim-lua/plenary.nvim",
 	},
