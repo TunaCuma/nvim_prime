@@ -45,8 +45,16 @@ return {
 		t({ "", "```" }),
 	}),
 
+	-- C code block
+	s("c", {
+		t("```c"),
+		t({ "", "" }),
+		i(1),
+		t({ "", "```" }),
+	}),
+
 	-- Generic code block with language selection
-	s("code", {
+	s("gcode", {
 		t("```"),
 		i(1, "language"),
 		t({ "", "" }),

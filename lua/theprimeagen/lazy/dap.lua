@@ -47,6 +47,8 @@ return {
 			vim.keymap.set("n", "<leader>B", function()
 				dap.set_breakpoint(vim.fn.input("Breakpoint condition: "))
 			end, { desc = "Debug: Set Conditional Breakpoint" })
+			vim.keymap.set("n", "<leader>dx", dap.terminate, { desc = "Debug: Terminate" })
+			vim.keymap.set("n", "<leader>dR", dap.restart, { desc = "Debug: Restart" })
 		end,
 	},
 
@@ -123,6 +125,17 @@ return {
 				end,
 			})
 
+			vim.api.nvim_create_autocmd("BufWinEnter", {
+				group = "DapGroup",
+				pattern = "*DAP Scopes*",
+				callback = function(args)
+					local wins = vim.fn.win_findbuf(args.buf)
+					for _, win in ipairs(wins) do
+						vim.wo[win].wrap = true
+					end
+				end,
+			})
+
 			vim.api.nvim_create_autocmd("BufWinEnter", create_nav_options("dap-repl"))
 			vim.api.nvim_create_autocmd("BufWinEnter", create_nav_options("DAP Watches"))
 
@@ -159,6 +172,7 @@ return {
 			require("mason-nvim-dap").setup({
 				ensure_installed = {
 					"delve",
+					"codelldb",
 				},
 				automatic_installation = true,
 				handlers = {
@@ -223,6 +237,55 @@ return {
 				command = "python3",
 				args = { "-m", "debugpy.adapter" },
 			}
+
+			-- Setup codelldb adapter for C/C++
+			dap.adapters.codelldb = {
+				type = "server",
+				port = "${port}",
+				executable = {
+					command = vim.fn.stdpath("data") .. "/mason/bin/codelldb",
+					args = { "--port", "${port}" },
+				},
+			}
+
+			dap.configurations.c = {
+				{
+					type = "codelldb",
+					request = "launch",
+					name = "Launch file",
+					program = function()
+						return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file")
+					end,
+					cwd = "${workspaceFolder}",
+					stopOnEntry = false,
+				},
+				{
+					type = "codelldb",
+					request = "launch",
+					name = "Launch file with args",
+					program = function()
+						return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file")
+					end,
+					args = function()
+						return vim.split(vim.fn.input("args> "), " ")
+					end,
+					cwd = "${workspaceFolder}",
+					stopOnEntry = false,
+				},
+				{
+					type = "codelldb",
+					request = "launch",
+					name = "Launch file (stop on entry)",
+					program = function()
+						return vim.fn.input("Path to executable: ", vim.fn.getcwd() .. "/", "file")
+					end,
+					cwd = "${workspaceFolder}",
+					stopOnEntry = true,
+				},
+			}
+
+			-- Reuse the same configs for C++
+			dap.configurations.cpp = dap.configurations.c
 		end,
 	},
 }

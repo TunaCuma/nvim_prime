@@ -328,23 +328,14 @@ vim.keymap.set("v", "<leader>ml", function()
 	end, 0)
 end, { desc = "Convert selection to markdown link using clipboard URL" })
 
-vim.keymap.set("n", "<leader>r", function()
-	-- Save the original window
+local function is_leetcode_dir()
+	return vim.fn.getcwd():find("leetcode") ~= nil
+end
+
+local function run_in_split(cmd, buf_name)
 	local original_win = vim.api.nvim_get_current_win()
 
-	-- Get the current file path
-	local file_path = vim.fn.expand("%:p")
-	-- Check if it's a Python file
-	if vim.fn.expand("%:e") ~= "py" then
-		print("Not a Python file")
-		return
-	end
-
-	-- Create or reuse a buffer for output
-	local buf_name = "Python Output"
 	local existing_buf = nil
-
-	-- Check if output buffer already exists
 	for _, buf in ipairs(vim.api.nvim_list_bufs()) do
 		if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf):match(buf_name) then
 			existing_buf = buf
@@ -352,13 +343,11 @@ vim.keymap.set("n", "<leader>r", function()
 		end
 	end
 
-	-- Create new buffer if it doesn't exist
 	if not existing_buf then
 		existing_buf = vim.api.nvim_create_buf(false, true)
 		vim.api.nvim_buf_set_name(existing_buf, buf_name)
 	end
 
-	-- Check if buffer is already visible in a window
 	local existing_win = nil
 	for _, win in ipairs(vim.api.nvim_list_wins()) do
 		if vim.api.nvim_win_get_buf(win) == existing_buf then
@@ -367,18 +356,14 @@ vim.keymap.set("n", "<leader>r", function()
 		end
 	end
 
-	-- Only create new split if buffer isn't already visible
 	if not existing_win then
 		vim.cmd("rightbelow vsplit")
 		vim.api.nvim_win_set_buf(0, existing_buf)
 		existing_win = vim.api.nvim_get_current_win()
 	end
 
-	-- Clear the buffer
 	vim.api.nvim_buf_set_lines(existing_buf, 0, -1, false, {})
 
-	-- Run Python file and capture output
-	local cmd = "python " .. vim.fn.shellescape(file_path)
 	vim.fn.jobstart(cmd, {
 		stdout_buffered = true,
 		stderr_buffered = true,
@@ -389,7 +374,6 @@ vim.keymap.set("n", "<leader>r", function()
 		end,
 		on_stderr = function(_, data)
 			if data then
-				-- Add stderr with error prefix
 				local error_lines = {}
 				for _, line in ipairs(data) do
 					if line ~= "" then
@@ -405,6 +389,62 @@ vim.keymap.set("n", "<leader>r", function()
 		end,
 	})
 
-	-- Return focus to original window
 	vim.api.nvim_set_current_win(original_win)
-end, { desc = "Run current Python file" })
+end
+
+vim.keymap.set("n", "<leader>r", function()
+	if is_leetcode_dir() then
+		run_in_split("make test", "LeetCode Test")
+		return
+	end
+
+	local file_path = vim.fn.expand("%:p")
+	local file_ext = vim.fn.expand("%:e")
+	local file_name = vim.fn.expand("%:t:r")
+
+	local cmd
+	local buf_name
+
+	if file_ext == "py" then
+		cmd = "python " .. vim.fn.shellescape(file_path)
+		buf_name = "Python Output"
+	elseif file_ext == "c" then
+		local output_path = "/tmp/" .. file_name
+		cmd = string.format(
+			"clang -Wall -Wextra -g %s -o %s && %s",
+			vim.fn.shellescape(file_path),
+			vim.fn.shellescape(output_path),
+			vim.fn.shellescape(output_path)
+		)
+		buf_name = "C Output"
+	else
+		print("Unsupported file type: " .. file_ext)
+		return
+	end
+
+	run_in_split(cmd, buf_name)
+end, { desc = "Run current file / make test (leetcode)" })
+
+vim.keymap.set("n", "<leader>R", function()
+	if is_leetcode_dir() then
+		run_in_split("make submit", "LeetCode Submit")
+	else
+		vim.notify("Not in a leetcode directory", vim.log.levels.WARN)
+	end
+end, { desc = "Submit leetcode solution" })
+
+vim.keymap.set("n", "<leader>N", function()
+	if is_leetcode_dir() then
+		vim.cmd("terminal make next")
+	else
+		vim.notify("Not in a leetcode directory", vim.log.levels.WARN)
+	end
+end, { desc = "Open next leetcode problem" })
+
+vim.keymap.set("n", "<leader>V", function()
+	if is_leetcode_dir() then
+		vim.fn.jobstart("make video", { detach = true })
+	else
+		vim.notify("Not in a leetcode directory", vim.log.levels.WARN)
+	end
+end, { desc = "Open NeetCode video for current problem" })

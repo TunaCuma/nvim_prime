@@ -8,7 +8,19 @@ function ColorMyPencils(color)
 	vim.api.nvim_set_hl(0, "DiffChange", { bg = "#FFFFFF", fg = nil })
 	vim.api.nvim_set_hl(0, "DiffDelete", { bg = "#4c2323", fg = nil })
 	vim.api.nvim_set_hl(0, "DiffText", { bg = "#e07a2b", fg = "#222222", bold = true })
+	vim.api.nvim_set_hl(0, "Comment", { fg = "#7f848e", italic = true })
+	vim.api.nvim_set_hl(0, "@comment", { link = "Comment" })
 end
+
+-- Markdown blockquotes - bright cyan (deferred to override treesitter)
+vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
+	pattern = "*.md",
+	callback = function()
+		vim.defer_fn(function()
+			vim.api.nvim_set_hl(0, "@markup.quote.markdown", { fg = "#56b6c2", italic = true })
+		end, 10)
+	end,
+})
 
 return {
 

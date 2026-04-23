@@ -57,6 +57,10 @@ return {
 				"gopls",
 				"basedpyright",
 				"ruff",
+				"ts_ls",
+				"eslint",
+				"clangd",
+				"kotlin_language_server",
 			},
 			handlers = {
 				function(server_name) -- default handler (optional)
@@ -194,6 +198,23 @@ return {
 				local lspconfig = require("lspconfig")
 				lspconfig.ruff.setup({
 					capabilities = capabilities,
+				})
+			end,
+
+			-- kotlin-language-server parses initializationOptions with Gson as an object.
+			-- Empty Lua tables encode as JSON [] (see :h vim.json.encode), which crashes the server.
+			-- Default nvim-lspconfig also sets storagePath when the config module loads, not per workspace.
+			["kotlin_language_server"] = function()
+				local lspconfig = require("lspconfig")
+				lspconfig.kotlin_language_server.setup({
+					capabilities = capabilities,
+					on_new_config = function(new_config, root_dir)
+						if root_dir and root_dir ~= "" then
+							new_config.init_options = { storagePath = root_dir }
+						else
+							new_config.init_options = vim.empty_dict()
+						end
+					end,
 				})
 			end,
 

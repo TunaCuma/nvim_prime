@@ -6,6 +6,8 @@ return {
 			formatters_by_ft = {
 				lua = { "stylua" },
 				go = { "gofmt" },
+				c = { "clang_format" },
+				cpp = { "clang_format" },
 				-- python = { "ruff_format" },
 				markdown = { "prettierd" },
 
@@ -24,6 +26,9 @@ return {
 			formatters = {
 				sql_formatter = {
 					args = { "--language", "spark" }, -- Spark SQL support
+				},
+				clang_format = {
+					prepend_args = { "--style", "{IndentWidth: 4, TabWidth: 4}" },
 				},
 			},
 		})
