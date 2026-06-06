@@ -93,6 +93,12 @@ autocmd("LspAttach", {
 		vim.keymap.set("n", "]d", function()
 			vim.diagnostic.goto_prev()
 		end, opts)
+		if vim.api.nvim_get_option_value("filetype", { buf = e.buf }) == "kotlin" then
+			vim.keymap.set("n", "<leader>zk", "<cmd>KotlinLspReindex<cr>", {
+				buffer = e.buf,
+				desc = "Kotlin: clear LSP cache and restart",
+			})
+		end
 	end,
 })
 

@@ -69,6 +69,15 @@ return {
 					})
 				end,
 
+				["clangd"] = function()
+					local lspconfig = require("lspconfig")
+					-- Default adds `proto`; protols owns protobuf buffers — avoids duplicate diagnostics.
+					lspconfig.clangd.setup({
+						capabilities = capabilities,
+						filetypes = { "c", "cpp", "objc", "objcpp", "cuda" },
+					})
+				end,
+
 				zls = function()
 					local lspconfig = require("lspconfig")
 					lspconfig.zls.setup({
@@ -204,8 +213,132 @@ return {
 			-- kotlin-language-server parses initializationOptions with Gson as an object.
 			-- Empty Lua tables encode as JSON [] (see :h vim.json.encode), which crashes the server.
 			-- Default nvim-lspconfig also sets storagePath when the config module loads, not per workspace.
+			-- KLS keeps a symbol cache in kls_database.db; it can lag behind refactors. Use
+			-- :KotlinLspReindex to delete that file and restart the server (replaces manual rm + LspRestart).
 			["kotlin_language_server"] = function()
 				local lspconfig = require("lspconfig")
+				local kls_root = lspconfig.util.root_pattern(
+					"settings.gradle",
+					"settings.gradle.kts",
+					"build.xml",
+					"pom.xml",
+					"build.gradle",
+					"build.gradle.kts"
+				)
+
+				--- Best-effort JVM target for kotlin-language-server (matches Gradle when possible).
+				--- Remote-only version catalogs (e.g. Udemy stencil) have no local literal — use gradle.properties
+				--- kotlin.jvm.target=N or rely on fallback (17 = common modern default).
+				local function kls_read_file(path)
+					local f = io.open(path, "r")
+					if not f then
+						return nil
+					end
+					local s = f:read("*a")
+					f:close()
+					return s
+				end
+
+				local function infer_kotlin_jvm_target(root_dir)
+					if not root_dir or root_dir == "" then
+						return "17"
+					end
+
+					local text = kls_read_file(vim.fs.joinpath(root_dir, "gradle.properties"))
+					if text then
+						for _, line in ipairs(vim.split(text, "\n")) do
+							local v = line:match("^%s*kotlin%.jvm%.target%s*=%s*(%S+)")
+							if v then
+								return v
+							end
+						end
+					end
+
+					text = kls_read_file(vim.fs.joinpath(root_dir, "gradle", "libs.versions.toml"))
+					if text then
+						local in_versions = false
+						for _, line in ipairs(vim.split(text, "\n")) do
+							if line:match("^%s*%[versions%]%s*$") then
+								in_versions = true
+							elseif line:match("^%s*%[") then
+								in_versions = false
+							elseif in_versions then
+								local v = line:match('^%s*jvm%s*=%s*["\']([%d%.]+)["\']')
+									or line:match("^%s*jvm%s*=%s*(%d+)%s*$")
+								if v then
+									return v
+								end
+							end
+						end
+					end
+
+					for _, name in ipairs({ "build.gradle.kts", "build.gradle" }) do
+						text = kls_read_file(vim.fs.joinpath(root_dir, name))
+						if text then
+							local t = text:match("jvmToolchain%s*%(%s*(%d+)%s*%)")
+								or text:match("jvmToolchain%s*%{[^}]*languageVersion%s*=%s*JavaLanguageVersion%.of%((%d+)%)")
+								or text:match("JavaVersion%.VERSION_(%d+)")
+								or text:match('JvmTarget%.fromTarget%(%s*["\']([%d%.]+)["\']%s*%)')
+								or text:match("JvmTarget%.JVM_(%d+)")
+								or text:match('jvmTarget%s*[=:]%s*["\']([%d%.]+)["\']')
+								or text:match('jvmTarget%.set%(%s*["\']([%d%.]+)["\']')
+							if t then
+								return t
+							end
+						end
+					end
+
+					text = kls_read_file(vim.fs.joinpath(root_dir, "pom.xml"))
+					if text then
+						local t = text:match("<kotlin%.compiler%.jvmTarget>([^<]+)</kotlin%.compiler%.jvmTarget>")
+						if t then
+							return vim.trim(t)
+						end
+					end
+
+					text = kls_read_file(vim.fs.joinpath(root_dir, ".java-version"))
+					if text then
+						local t = vim.trim((text:gsub("\n.*", "")))
+						if t ~= "" then
+							return t
+						end
+					end
+
+					return "17"
+				end
+
+				local function kotlin_lsp_workspace_root()
+					for _, c in ipairs(vim.lsp.get_clients({ name = "kotlin_language_server" })) do
+						if c.config.root_dir then
+							return c.config.root_dir
+						end
+						if c.workspace_folders and c.workspace_folders[1] then
+							return vim.uri_to_fname(c.workspace_folders[1].uri)
+						end
+					end
+					return kls_root(vim.api.nvim_buf_get_name(0))
+				end
+
+				vim.api.nvim_create_user_command("KotlinLspReindex", function()
+					local root = kotlin_lsp_workspace_root()
+					if not root or root == "" then
+						vim.notify("Kotlin LSP: no workspace root (open a .kt file in a Gradle/Maven project)", vim.log.levels.WARN)
+						return
+					end
+					local db = vim.fs.joinpath(root, "kls_database.db")
+					if vim.fn.filereadable(db) == 1 then
+						local ok, err = os.remove(db)
+						if not ok then
+							vim.notify("Kotlin LSP: could not remove " .. db .. (err and (": " .. err) or ""), vim.log.levels.WARN)
+							return
+						end
+						vim.notify("Kotlin LSP: removed " .. db, vim.log.levels.INFO)
+					else
+						vim.notify("Kotlin LSP: no cache at " .. db .. " (restarting)", vim.log.levels.INFO)
+					end
+					pcall(vim.cmd, "LspRestart kotlin_language_server")
+				end, { desc = "Remove kls_database.db and restart kotlin_language_server" })
+
 				lspconfig.kotlin_language_server.setup({
 					capabilities = capabilities,
 					on_new_config = function(new_config, root_dir)
@@ -214,12 +347,51 @@ return {
 						else
 							new_config.init_options = vim.empty_dict()
 						end
+						local jvm_target = infer_kotlin_jvm_target(root_dir)
+						new_config.settings = vim.tbl_deep_extend("force", new_config.settings or {}, {
+							kotlin = {
+								compiler = {
+									jvm = { target = jvm_target },
+								},
+							},
+						})
 					end,
 				})
 			end,
 
 		},
 	})
+
+		-- kulala-ls: npm i -g @mistweaverco/kulala-ls (not on Mason)
+		local lspconfig = require("lspconfig")
+		lspconfig.kulala_ls.setup({
+			capabilities = capabilities,
+			filetypes = { "http", "rest" },
+			root_dir = function(fname)
+				local git = vim.fs.find(".git", { path = fname, upward = true })[1]
+				return git and vim.fs.dirname(git) or vim.fs.dirname(fname)
+			end,
+		})
+
+		-- protols: protobuf without buf.yaml (install: :MasonInstall protols). Buf's buf_ls expects buf modules.
+		local function protols_root(fname)
+			local git_marker = vim.fs.find(".git", { path = fname, upward = true })[1]
+			if not git_marker then
+				return vim.fs.dirname(fname)
+			end
+			local repo = vim.fs.dirname(git_marker)
+			local protos = vim.fs.joinpath(repo, "protos")
+			if vim.fn.isdirectory(protos) == 1 then
+				return protos
+			end
+			return repo
+		end
+
+		lspconfig.protols.setup({
+			capabilities = capabilities,
+			single_file_support = true,
+			root_dir = protols_root,
+		})
 
 		local cmp_select = { behavior = cmp.SelectBehavior.Select }
 
