@@ -168,12 +168,15 @@ return {
 		},
 		config = function()
 			local dap = require("dap")
+			local dap_ensure_installed = {
+				"codelldb",
+			}
+			if vim.fn.executable("go") == 1 then
+				table.insert(dap_ensure_installed, 1, "delve")
+			end
 
 			require("mason-nvim-dap").setup({
-				ensure_installed = {
-					"delve",
-					"codelldb",
-				},
+				ensure_installed = dap_ensure_installed,
 				automatic_installation = true,
 				handlers = {
 					function(config)

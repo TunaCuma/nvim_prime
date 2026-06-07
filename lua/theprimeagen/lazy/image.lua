@@ -1,5 +1,16 @@
 return {
 	"3rd/image.nvim",
+	enabled = function()
+		if #vim.api.nvim_list_uis() == 0 then
+			return false
+		end
+
+		local term = (vim.env.TERM or ""):lower()
+		return vim.env.KITTY_PID ~= nil
+			or term:match("kitty") ~= nil
+			or term:match("ghostty") ~= nil
+			or term:match("wezterm") ~= nil
+	end,
 	opts = {
 		backend = "kitty",
 		integrations = {

@@ -19,6 +19,22 @@ local function get_python_path()
 	return vim.fn.exepath("python3") or vim.fn.exepath("python") or "python"
 end
 
+local function setup_lsp(server_name, config)
+	config = config or {}
+
+	if vim.fn.has("nvim-0.11") == 1 then
+		vim.lsp.config(server_name, config)
+		vim.lsp.enable(server_name)
+		return
+	end
+
+	require("lspconfig")[server_name].setup(config)
+end
+
+local function has_executable(bin)
+	return vim.fn.executable(bin) == 1
+end
+
 return {
 	"neovim/nvim-lspconfig",
 	dependencies = {
@@ -50,29 +66,31 @@ return {
 
 		require("fidget").setup({})
 		require("mason").setup()
+		local lsp_ensure_installed = {
+			"lua_ls",
+			"rust_analyzer",
+			"basedpyright",
+			"ruff",
+			"ts_ls",
+			"eslint",
+			"clangd",
+			"kotlin_language_server",
+		}
+		if has_executable("go") then
+			table.insert(lsp_ensure_installed, "gopls")
+		end
 		require("mason-lspconfig").setup({
-			ensure_installed = {
-				"lua_ls",
-				"rust_analyzer",
-				"gopls",
-				"basedpyright",
-				"ruff",
-				"ts_ls",
-				"eslint",
-				"clangd",
-				"kotlin_language_server",
-			},
+			ensure_installed = lsp_ensure_installed,
 			handlers = {
 				function(server_name) -- default handler (optional)
-					require("lspconfig")[server_name].setup({
+					setup_lsp(server_name, {
 						capabilities = capabilities,
 					})
 				end,
 
 				["clangd"] = function()
-					local lspconfig = require("lspconfig")
 					-- Default adds `proto`; protols owns protobuf buffers — avoids duplicate diagnostics.
-					lspconfig.clangd.setup({
+					setup_lsp("clangd", {
 						capabilities = capabilities,
 						filetypes = { "c", "cpp", "objc", "objcpp", "cuda" },
 					})
@@ -80,7 +98,7 @@ return {
 
 				zls = function()
 					local lspconfig = require("lspconfig")
-					lspconfig.zls.setup({
+					setup_lsp("zls", {
 						root_dir = lspconfig.util.root_pattern(".git", "build.zig", "zls.json"),
 						settings = {
 							zls = {
@@ -94,8 +112,7 @@ return {
 					vim.g.zig_fmt_autosave = 0
 				end,
 				["lua_ls"] = function()
-					local lspconfig = require("lspconfig")
-					lspconfig.lua_ls.setup({
+					setup_lsp("lua_ls", {
 						capabilities = capabilities,
 						on_init = function(client)
 							local path = client.workspace_folders[1].name
@@ -141,8 +158,7 @@ return {
 					})
 				end,
 				["basedpyright"] = function()
-					local lspconfig = require("lspconfig")
-					lspconfig.basedpyright.setup({
+					setup_lsp("basedpyright", {
 						capabilities = capabilities,
 						on_attach = function(client, bufnr)
 							-- Disable document formatting (use ruff for that)
@@ -204,8 +220,7 @@ return {
 				end,
 
 			["ruff"] = function()
-				local lspconfig = require("lspconfig")
-				lspconfig.ruff.setup({
+				setup_lsp("ruff", {
 					capabilities = capabilities,
 				})
 			end,
@@ -339,7 +354,7 @@ return {
 					pcall(vim.cmd, "LspRestart kotlin_language_server")
 				end, { desc = "Remove kls_database.db and restart kotlin_language_server" })
 
-				lspconfig.kotlin_language_server.setup({
+				setup_lsp("kotlin_language_server", {
 					capabilities = capabilities,
 					on_new_config = function(new_config, root_dir)
 						if root_dir and root_dir ~= "" then
@@ -363,8 +378,7 @@ return {
 	})
 
 		-- kulala-ls: npm i -g @mistweaverco/kulala-ls (not on Mason)
-		local lspconfig = require("lspconfig")
-		lspconfig.kulala_ls.setup({
+		setup_lsp("kulala_ls", {
 			capabilities = capabilities,
 			filetypes = { "http", "rest" },
 			root_dir = function(fname)
@@ -387,7 +401,7 @@ return {
 			return repo
 		end
 
-		lspconfig.protols.setup({
+		setup_lsp("protols", {
 			capabilities = capabilities,
 			single_file_support = true,
 			root_dir = protols_root,
